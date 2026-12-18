@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>PAKAD · LLM answer quality, priced and traced</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23221E19'/%3E%3Cpath d='M8 21V11h5.5a3.5 3.5 0 0 1 0 7H11v3z' fill='%23F46800'/%3E%3Ccircle cx='22.5' cy='20.5' r='3' fill='%23E09B45'/%3E%3C/svg%3E" />
+<style>
+  :root {
+    --ink: #221e19;
+    --slate: #4f463c;
+    --muted: #8b8074;
+    --line: #e4d4c0;
+    --cream: #fbf4ed;
+    --paper: #fffdfa;
+    --orange: #f46800;
+    --amber: #e09b45;
+    --green: #2f7a4f;
+    --red: #b3261e;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--cream);
+    color: var(--ink);
+    font: 15px/1.55 "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 32px 20px 64px; }
+  header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .mark {
+    width: 34px; height: 34px; border-radius: 8px; background: var(--ink);
+    color: var(--orange); font-weight: 700; display: grid; place-items: center; font-size: 16px;
+  }
+  h1 { font-size: 21px; margin: 0; letter-spacing: -0.2px; }
+  .sub { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+  .pill {
+    border: 1px solid var(--line); background: var(--paper); border-radius: 999px;
+    padding: 5px 11px; font-size: 12px; color: var(--slate); white-space: nowrap;
+  }
+  .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--green); margin-right: 6px; }
+  .dot.bad { background: var(--red); }
+
+  section {
+    background: var(--paper); border: 1px solid var(--line); border-radius: 12px;
+    padding: 18px; margin-top: 18px;
+  }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.9px; color: var(--orange); margin: 0 0 12px; }
+
+  .row { display: flex; gap: 10px; flex-wrap: wrap; }
+  input[type=text], select {
+    font: inherit; color: var(--ink); background: #fff; border: 1px solid var(--line);
+    border-radius: 8px; padding: 10px 12px;
+  }
+  input[type=text] { flex: 1 1 380px; }
+  select { flex: 0 0 130px; }
+  button {
+    font: inherit; font-weight: 600; color: #fff; background: var(--orange);
+    border: 0; border-radius: 8px; padding: 10px 18px; cursor: pointer;
+  }
+  button:disabled { opacity: 0.55; cursor: default; }
+  button.ghost { background: transparent; color: var(--slate); border: 1px solid var(--line); }
+
+  .answer { margin-top: 16px; }
+  .answer p { margin: 0 0 10px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 14px; }
+  .cell { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+  .cell .k { font-size: 11px; text-transform: uppercase; letter-spacing: 0.7px; color: var(--muted); }
+  .cell .v { font-size: 18px; font-weight: 650; margin-top: 2px; }
+  .cell .v.bad { color: var(--red); }
+  .cell .v.good { color: var(--green); }
+
+  .bar { height: 6px; border-radius: 3px; background: #efe2d2; margin-top: 8px; overflow: hidden; }
+  .bar > i { display: block; height: 100%; background: var(--orange); }
+  .bar > i.bad { background: var(--red); }
+  .bar > i.good { background: var(--green); }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: 0.7px; color: var(--muted); padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  td { padding: 7px 8px; border-bottom: 1px solid #f2e8db; color: var(--slate); }
+  td.num { font-variant-numeric: tabular-nums; }
+  .trace { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 12px; }
+  a { color: var(--orange); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .note { color: var(--muted); font-size: 12.5px; margin: 10px 0 0; }
+  footer { margin-top: 26px; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; color: var(--muted); font-size: 12px; }
+  .ai { border: 1px dashed var(--line); border-radius: 999px; padding: 3px 10px; }
+  code { background: #f6ece1; padding: 1px 5px; border-radius: 4px; font-size: 12.5px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="brand">
+      <div class="mark">P</div>
+      <div>
+        <h1>PAKAD</h1>
+        <p class="sub">Every answer scored against its evidence, priced in rupees, and traced.</p>
+      </div>
+    </div>
+    <div class="pill" id="health"><span class="dot bad"></span>checking API</div>
+  </header>
+
+  <section>
+    <h2>Ask the assistant</h2>
+    <div class="row">
+      <input type="text" id="q" value="How many days does a refund take after I cancel?" />
+      <select id="tenant">
+        <option>web</option>
+        <option>app</option>
+        <option>kiosk</option>
+      </select>
+      <button id="send">Ask</button>
+    </div>
+    <p class="note">The judge scores the reply against the policy passages the model was actually given. A low score is the signal, not a hunch.</p>
+
+    <div class="answer" id="answer" hidden>
+      <p id="answerText"></p>
+      <div class="grid">
+        <div class="cell">
+          <div class="k">Groundedness</div>
+          <div class="v" id="score">0.00</div>
+          <div class="bar"><i id="scoreBar"></i></div>
+        </div>
+        <div class="cell"><div class="k">Cost</div><div class="v" id="cost">0</div></div>
+        <div class="cell"><div class="k">Latency</div><div class="v" id="latency">0</div></div>
+        <div class="cell"><div class="k">Trace</div><div class="v trace" id="trace">-</div></div>
+      </div>
+      <p class="note" id="evidence"></p>
+    </div>
+  </section>
+
+  <section>
+    <h2>This session</h2>
+    <table>
+      <thead>
+        <tr><th>Question</th><th>Score</th><th>Cost</th><th>ms</th><th>Trace</th></tr>
+      </thead>
+      <tbody id="log">
+        <tr><td colspan="5" style="color:var(--muted)">No requests yet.</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <footer>
+    <span>Grafana <a href="http://localhost:3000/d/pakad-slo">SLO</a> · <a href="http://localhost:3000/d/pakad-cost">Cost</a> · <a href="http://localhost:3000/d/pakad-quality">Quality</a> · <a href="http://localhost:3000/d/pakad-security">Security</a></span>
+    <span class="ai">Built with AI assistance, reviewed and tested by the team</span>
+  </footer>
+</div>
+
+<script>
+const API = (location.hostname === "localhost" || location.hostname === "127.0.0.1")
+  ? "http://localhost:8000" : "";
+
+const $ = (id) => document.getElementById(id);
+let rows = [];
+
+async function health() {
+  const box = $("health");
+  try {
+    const r = await fetch(API + "/health");
+    const j = await r.json();
+    box.innerHTML = '<span class="dot"></span>' + j.provider + " · " + j.model + " · v" + j.version;
+  } catch (e) {
+    box.innerHTML = '<span class="dot bad"></span>API not reachable';
+  }
+}
+
+function paint(answer) {
+  $("answer").hidden = false;
+  $("answerText").textContent = answer.answer;
+  const s = answer.groundedness;
+  $("score").textContent = s.toFixed(2);
+  const cls = s >= 0.75 ? "good" : (s >= 0.6 ? "" : "bad");
+  $("score").className = "v " + cls;
+  const bar = $("scoreBar");
+  bar.style.width = Math.round(s * 100) + "%";
+  bar.className = cls;
+  $("cost").textContent = "₹" + answer.cost_inr.toFixed(3);
+  $("latency").textContent = Math.round(answer.latency_ms) + " ms";
+  $("trace").textContent = answer.trace_id ? answer.trace_id.slice(0, 12) : "pending";
+  $("evidence").textContent = answer.evidence.length
+    ? "Evidence used: " + answer.evidence.join(", ")
+    : "No evidence matched, so the answer was withheld.";
+}
+
+function pushRow(q, a) {
+  rows.unshift({ q, a });
+  rows = rows.slice(0, 8);
+  $("log").innerHTML = rows.map(({ q, a }) => {
+    const cls = a.groundedness >= 0.6 ? "" : "bad";
+    return `<tr>
+      <td>${q.slice(0, 58)}</td>
+      <td class="num ${cls}" style="${cls ? 'color:var(--red)' : ''}">${a.groundedness.toFixed(2)}</td>
+      <td class="num">₹${a.cost_inr.toFixed(3)}</td>
+      <td class="num">${Math.round(a.latency_ms)}</td>
+      <td class="trace">${a.trace_id ? a.trace_id.slice(0, 10) : "-"}</td>
+    </tr>`;
+  }).join("");
+}
+
+async function ask() {
+  const q = $("q").value.trim();
+  if (!q) return;
+  const btn = $("send");
+  btn.disabled = true;
+  btn.textContent = "Scoring";
+  try {
+    const r = await fetch(API + "/chat", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ question: q, tenant: $("tenant").value, route: "policy" }),
+    });
+    const j = await r.json();
+    if (!r.ok) {
+      $("answer").hidden = false;
+      $("answerText").textContent = "Blocked by the guardrail: " + (j.pattern || j.detail || "rejected");
+      return;
+    }
+    paint(j);
+    pushRow(q, j);
+  } catch (e) {
+    $("answer").hidden = false;
+    $("answerText").textContent = "Could not reach the API. Is the stack up?";
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Ask";
+  }
+}
+
+$("send").addEventListener("click", ask);
+$("q").addEventListener("keydown", (e) => { if (e.key === "Enter") ask(); });
+health();
+setInterval(health, 15000);
+</script>
+</body>
+</html>

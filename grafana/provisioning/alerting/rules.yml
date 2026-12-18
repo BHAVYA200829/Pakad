@@ -1,0 +1,147 @@
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: pakad-slo
+    folder: PAKAD
+    interval: 1m
+    rules:
+      - uid: pakad-groundedness-burn
+        title: Groundedness SLO burn
+        condition: A
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              editorMode: code
+              expr: |
+                (sum(rate(llm_quality_slo_breach_total[5m]))
+                 / clamp_min(sum(rate(llm_requests_total[5m])), 0.0001)) > 0.02
+              instant: true
+              intervalMs: 1000
+              refId: A
+        noDataState: OK
+        execErrState: Error
+        for: 2m
+        annotations:
+          summary: More than 2 percent of answers fell below the groundedness SLO.
+          runbook: Open the Quality dashboard, then follow the trace link on the worst answer.
+          __dashboardUid__: pakad-quality
+          trace_link: http://localhost:3000/explore?left=%7B%22datasource%22%3A%22tempo%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22query%22%3A%22%7B%20resource.service.name%20%3D%20%5C%22pakad-llm%5C%22%20%7D%22%2C%22queryType%22%3A%22traceql%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22now-15m%22%2C%22to%22%3A%22now%22%7D%7D
+        labels:
+          severity: critical
+          team: ai-oncall
+      - uid: pakad-cost-per-answer
+        title: Cost per answer above 35 paise
+        condition: A
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 1800
+              to: 0
+            datasourceUid: prometheus
+            model:
+              editorMode: code
+              expr: |
+                (sum(rate(llm_cost_usd_total[10m]))
+                 / clamp_min(sum(rate(llm_requests_total{status="ok"}[10m])), 0.0001)) > 0.004
+              instant: true
+              intervalMs: 1000
+              refId: A
+        noDataState: OK
+        execErrState: Error
+        for: 30m
+        annotations:
+          summary: Average cost per answered question crossed 0.35 rupees.
+          runbook: Open the Cost dashboard and check the top routes and tenants.
+          __dashboardUid__: pakad-cost
+          trace_link: http://localhost:3000/explore?left=%7B%22datasource%22%3A%22tempo%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22query%22%3A%22%7B%20resource.service.name%20%3D%20%5C%22pakad-llm%5C%22%20%7D%22%2C%22queryType%22%3A%22traceql%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22now-15m%22%2C%22to%22%3A%22now%22%7D%7D
+        labels:
+          severity: warning
+          team: product-owner
+      - uid: pakad-quality-regression
+        title: Quality regression after a model or prompt change
+        condition: A
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 1800
+              to: 0
+            datasourceUid: prometheus
+            model:
+              editorMode: code
+              expr: |
+                (histogram_quantile(0.50, sum by (le) (rate(llm_groundedness_score_bucket[15m])))
+                 - histogram_quantile(0.50, sum by (le) (rate(llm_groundedness_score_bucket[15m] offset 30m)))) < -0.15
+                and changes(llm_model_version_info[30m]) > 0
+              instant: true
+              intervalMs: 1000
+              refId: A
+        noDataState: OK
+        execErrState: Error
+        for: 2m
+        annotations:
+          summary: Groundedness dropped by more than 0.15 right after a version change. Roll back.
+          runbook: Open the Quality dashboard. Compare the two model versions, then restore the previous one.
+          __dashboardUid__: pakad-quality
+          trace_link: http://localhost:3000/explore?left=%7B%22datasource%22%3A%22tempo%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22query%22%3A%22%7B%20resource.service.name%20%3D%20%5C%22pakad-llm%5C%22%20%7D%22%2C%22queryType%22%3A%22traceql%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22now-15m%22%2C%22to%22%3A%22now%22%7D%7D
+        labels:
+          severity: critical
+          team: release-gate
+      - uid: pakad-fallback-spike
+        title: Fallback rate spike
+        condition: A
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              editorMode: code
+              expr: |
+                sum(rate(llm_fallback_total[5m])) > 0.05
+              instant: true
+              intervalMs: 1000
+              refId: A
+        noDataState: OK
+        execErrState: Error
+        for: 2m
+        annotations:
+          summary: The provider is failing often enough that users see degraded answers.
+          runbook: Check provider status, then flip LLM_PROVIDER to mock to keep the service answering.
+          __dashboardUid__: pakad-slo
+          trace_link: http://localhost:3000/explore?left=%7B%22datasource%22%3A%22tempo%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22query%22%3A%22%7B%20resource.service.name%20%3D%20%5C%22pakad-llm%5C%22%20%7D%22%2C%22queryType%22%3A%22traceql%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22now-15m%22%2C%22to%22%3A%22now%22%7D%7D
+        labels:
+          severity: critical
+          team: ai-oncall
+      - uid: pakad-injection-attempts
+        title: Prompt injection attempts
+        condition: A
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              editorMode: code
+              expr: |
+                sum(rate(llm_prompt_injection_total[5m])) * 60 > 20
+              instant: true
+              intervalMs: 1000
+              refId: A
+        noDataState: OK
+        execErrState: Error
+        for: 1m
+        annotations:
+          summary: More than 20 injection attempts per minute are hitting the guardrail.
+          runbook: Open the Security dashboard and pull sample payloads from Loki.
+          __dashboardUid__: pakad-security
+          trace_link: http://localhost:3000/explore?left=%7B%22datasource%22%3A%22tempo%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22query%22%3A%22%7B%20resource.service.name%20%3D%20%5C%22pakad-llm%5C%22%20%7D%22%2C%22queryType%22%3A%22traceql%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22now-15m%22%2C%22to%22%3A%22now%22%7D%7D
+        labels:
+          severity: warning
+          team: security

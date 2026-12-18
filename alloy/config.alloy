@@ -1,0 +1,16 @@
+// Tails the app's JSON log file and ships it to Loki.
+local.file_match "app" {
+  path_targets = [{ "__path__" = "/var/log/app/*.jsonl", "job" = "pakad-app" }]
+}
+
+loki.source.file "app" {
+  targets    = local.file_match.app.targets
+  forward_to = [loki.write.default.receiver]
+  tail_from_end = false
+}
+
+loki.write "default" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}
